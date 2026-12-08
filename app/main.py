@@ -1,0 +1,92 @@
+"""FastAPI application entrypoint for MetricForge Console."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.db import DEFAULT_SCHEMA, build_seed_rows, get_conn, init_db, row_to_dataset, utc_now
+from app.models import DatasetCreate
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+
+app = FastAPI(title="MetricForge Console", version="1.0.0")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    init_db()
+
+
+@app.get("/")
+def serve_index() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "index.html"))
+
+
+@app.get("/api/health")
+def health() -> dict[str, Any]:
+    mode = init_db()
+    return {"status": "ok", "app": "MetricForge Console", "db_mode": mode}
+
+
+@app.get("/api/datasets")
+def list_datasets() -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        rows = conn.execute("SELECT * FROM datasets ORDER BY id ASC").fetchall()
+        return {"datasets": [row_to_dataset(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/datasets", status_code=201)
+def create_dataset(payload: DatasetCreate) -> dict[str, Any]:
+    init_db()
+    now = utc_now()
+    rows = payload.rows if payload.rows is not None else build_seed_rows()[:8]
+    schema_def = payload.schema_def if payload.schema_def is not None else DEFAULT_SCHEMA
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "INSERT INTO datasets (name, schema_json, rows_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (payload.name.strip(), json.dumps(schema_def), json.dumps(rows), now, now),
+        )
+        did = cur.lastrowid
+        conn.commit()
+        row = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        return {"dataset": row_to_dataset(row)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/datasets/{did}")
+def get_dataset(did: int) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        return {"dataset": row_to_dataset(row)}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/datasets/{did}")
+def delete_dataset(did: int) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        cur = conn.execute("DELETE FROM datasets WHERE id = ?", (did,))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        return {"deleted": True, "id": did}
+    finally:
+        conn.close()

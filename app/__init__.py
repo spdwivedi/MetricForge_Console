@@ -1,0 +1,1 @@
+"""MetricForge Console package."""

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MetricForge Console — Live Analytics &amp; Alert Engine</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-logo" aria-hidden="true">MF</div>
+      <div>
+        <h1 class="brand-title">MetricForge Console</h1>
+        <p class="brand-sub">Live Analytics, Alert Rules &amp; Data Transformer</p>
+      </div>
+      <span id="health-badge" class="badge">WAL Online</span>
+    </div>
+    <div class="header-controls">
+      <select id="dataset-select" class="select-input" aria-label="Select Dataset"></select>
+      <button id="btn-new-dataset" class="btn btn-primary" type="button">+ New Dataset</button>
+      <button id="btn-ingest-normal" class="btn btn-accent" type="button">+ Ingest Normal</button>
+      <button id="btn-ingest-spike" class="btn btn-danger" type="button">Inject Spike</button>
+      <button id="btn-seed-burst" class="btn btn-ghost" type="button">Seed Burst</button>
+      <button id="btn-refresh-data" class="btn btn-ghost" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <section class="kpi-strip" aria-label="Analytics KPIs">
+    <div class="kpi-card"><span class="kpi-label">Datasets</span><strong id="kpi-datasets" class="kpi-val">1</strong></div>
+    <div class="kpi-card"><span class="kpi-label">Total Rows</span><strong id="kpi-rows" class="kpi-val">24</strong></div>
+    <div class="kpi-card"><span class="kpi-label">Alert Events</span><strong id="kpi-alerts" class="kpi-val">0</strong></div>
+    <div class="kpi-card"><span class="kpi-label">P95 Latency</span><strong id="kpi-p95" class="kpi-val">0ms</strong></div>
+  </section>
+
+  <section class="filter-bar">
+    <select id="select-filter-field" class="select-input input-sm">
+      <option value="latency_ms">latency_ms</option>
+      <option value="rps">rps</option>
+      <option value="error_rate">error_rate</option>
+      <option value="service">service</option>
+    </select>
+    <select id="select-filter-op" class="select-input input-xs">
+      <option value="gt">&gt;</option>
+      <option value="gte">&gt;=</option>
+      <option value="lt">&lt;</option>
+      <option value="lte">&lt;=</option>
+      <option value="eq">=</option>
+      <option value="contains">contains</option>
+    </select>
+    <input id="input-filter-value" class="text-input input-sm" type="text" placeholder="Filter value..." />
+    <button id="btn-apply-filter" class="btn btn-sm btn-accent" type="button">Apply Filter</button>
+    <button id="btn-clear-filter" class="btn btn-sm btn-ghost" type="button">Clear</button>
+    <button id="btn-sort-asc" class="btn btn-sm btn-ghost" type="button">Sort Asc</button>
+    <button id="btn-sort-desc" class="btn btn-sm btn-ghost" type="button">Sort Desc</button>
+    <button id="btn-group-service" class="btn btn-sm btn-ghost" type="button">Group by Service</button>
+    <input id="input-row-search" class="text-input input-sm" type="text" placeholder="Search rows..." />
+    <button id="btn-compare-halves" class="btn btn-sm btn-ghost" type="button">Compare Halves</button>
+    <button id="btn-toggle-density" class="btn btn-sm btn-ghost" type="button">Density</button>
+    <span id="query-row-count" class="pill">24 rows</span>
+  </section>
+
+  <main class="console-grid">
+    <section class="panel main-panel">
+      <div class="chart-header">
+        <div class="toolbar-group">
+          <button id="btn-metric-latency" class="btn btn-sm btn-accent" type="button">Latency (ms)</button>
+          <button id="btn-metric-rps" class="btn btn-sm btn-ghost" type="button">Throughput (RPS)</button>
+          <button id="btn-metric-errors" class="btn btn-sm btn-ghost" type="button">Error Rate (%)</button>
+          <button id="btn-toggle-ma" class="btn btn-sm btn-ghost" type="button">Toggle MA</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="btn-chart-zoom-in" class="btn btn-sm btn-ghost" type="button">Zoom +</button>
+          <button id="btn-chart-zoom-out" class="btn btn-sm btn-ghost" type="button">Zoom -</button>
+          <button id="btn-chart-reset" class="btn btn-sm btn-ghost" type="button">Reset</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <svg id="metric-chart-svg" viewBox="0 0 840 240" role="img" aria-label="Time-Series Telemetry Chart"></svg>
+        <div id="chart-tooltip" class="chart-tooltip hidden"></div>
+      </div>
+      <div id="compare-result-box" class="compare-banner">Ready — Use filters, chart zoom, or Compare Halves to inspect trends.</div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr><th>Timestamp</th><th>Service</th><th>Latency (ms)</th><th>RPS</th><th>Error %</th><th>Region</th></tr>
+          </thead>
+          <tbody id="data-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <aside class="panel side-panel">
+      <div class="tab-bar">
+        <button id="tab-transform" class="tab-btn active" type="button">Transform</button>
+        <button id="tab-alerts" class="tab-btn" type="button">Alerts</button>
+        <button id="tab-validator" class="tab-btn" type="button">Validator</button>
+        <button id="tab-io" class="tab-btn" type="button">I/O</button>
+      </div>
+
+      <div id="pane-transform" class="tab-pane active">
+        <div class="btn-row wrap">
+          <button id="btn-add-step-clamp" class="btn btn-sm" type="button">+ Clamp Outliers</button>
+          <button id="btn-add-step-normalize" class="btn btn-sm" type="button">+ Normalize 0-1</button>
+          <button id="btn-add-step-sla" class="btn btn-sm" type="button">+ SLA Flag</button>
+        </div>
+        <div id="transform-steps-list" class="list-box"><p class="muted">No transform steps queued.</p></div>
+        <div class="btn-row wrap">
+          <button id="btn-run-transform" class="btn btn-sm btn-primary" type="button">Run Transform</button>
+          <button id="btn-save-preset" class="btn btn-sm btn-accent" type="button">Save Preset</button>
+          <button id="btn-reset-steps" class="btn btn-sm btn-ghost" type="button">Reset</button>
+        </div>
+        <div id="presets-list" class="list-box"></div>
+      </div>
+
+      <div id="pane-alerts" class="tab-pane">
+        <div class="form-stack">
+          <input id="input-alert-name" class="text-input" type="text" placeholder="Alert rule name" />
+          <select id="select-alert-field" class="select-input">
+            <option value="latency_ms">latency_ms</option>
+            <option value="error_rate">error_rate</option>
+            <option value="rps">rps</option>
+          </select>
+          <input id="input-alert-threshold" class="text-input" type="number" value="100" />
+          <select id="select-alert-severity" class="select-input">
+            <option value="warning">Warning</option>
+            <option value="critical">Critical</option>
+          </select>
+          <div class="btn-row wrap">
+            <button id="btn-add-alert-rule" class="btn btn-sm btn-primary" type="button">Add Alert Rule</button>
+            <button id="btn-simulate-alerts" class="btn btn-sm btn-danger" type="button">Simulate Alerts</button>
+            <button id="btn-ack-alerts" class="btn btn-sm btn-ghost" type="button">Ack All</button>
+          </div>
+        </div>
+        <div id="alert-rules-list" class="list-box"></div>
+        <div id="alert-events-list" class="list-box"><p class="muted">No simulated alerts yet.</p></div>
+      </div>
+
+      <div id="pane-validator" class="tab-pane">
+        <label class="field-label" for="input-z-threshold">Z-Score Threshold</label>
+        <input id="input-z-threshold" class="text-input" type="number" step="0.1" value="2.0" />
+        <div class="btn-row wrap">
+          <button id="btn-run-schema-check" class="btn btn-sm btn-accent" type="button">Validate Schema</button>
+          <button id="btn-detect-anomalies" class="btn btn-sm btn-primary" type="button">Detect Anomalies</button>
+        </div>
+        <div id="validator-report-box" class="report-box">Run schema validation or anomaly detection to inspect data quality.</div>
+      </div>
+
+      <div id="pane-io" class="tab-pane">
+        <div class="btn-row wrap">
+          <button id="btn-export-json" class="btn btn-sm btn-accent" type="button">Export JSON</button>
+          <button id="btn-export-csv" class="btn btn-sm btn-ghost" type="button">Export CSV</button>
+          <button id="btn-import-payload" class="btn btn-sm btn-primary" type="button">Import JSON</button>
+        </div>
+        <textarea id="textarea-io-payload" class="json-area" rows="12" placeholder="Exported JSON or CSV payload appears here..."></textarea>
+      </div>
+    </aside>
+  </main>
+
+  <div id="modal-new-dataset" class="modal hidden" role="dialog" aria-modal="true" aria-label="Create New Dataset">
+    <div class="modal-card">
+      <h3>Create New Dataset</h3>
+      <label class="field-label" for="input-dataset-name">Dataset Name</label>
+      <input id="input-dataset-name" class="text-input" type="text" placeholder="e.g. Checkout Service SLOs" />
+      <div class="btn-row">
+        <button id="btn-create-dataset-confirm" class="btn btn-primary" type="button">Create Dataset</button>
+        <button id="btn-close-modal" class="btn btn-ghost" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
