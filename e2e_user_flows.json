@@ -1,0 +1,107 @@
+[
+  {
+    "step_id": "mf_01_load_and_health",
+    "name": "Load MetricForge Console UI and verify health & KPI strip",
+    "route": "/",
+    "actions": [
+      {"type": "wait_for", "selector": "#health-badge", "timeout_ms": 8000},
+      {"type": "assert_text", "value": "MetricForge Console", "timeout_ms": 6000},
+      {"type": "assert_visible", "selector": "#metric-chart-svg", "timeout_ms": 5000},
+      {"type": "assert_visible", "selector": "#kpi-datasets", "timeout_ms": 5000},
+      {"type": "assert_api_ok", "value": "/api/health", "timeout_ms": 5000},
+      {"type": "assert_api_ok", "value": "/api/system/summary", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "mf_02_filter_sort_group",
+    "name": "Apply live filter, sort asc/desc, group by service, and clear",
+    "route": "/",
+    "actions": [
+      {"type": "fill", "selector": "#input-filter-value", "value": "50", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-apply-filter", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#btn-sort-desc", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-sort-asc", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-group-service", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-clear-filter", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300}
+    ]
+  },
+  {
+    "step_id": "mf_03_chart_series_and_zoom",
+    "name": "Switch SVG chart metrics, toggle moving average, and zoom in/out/reset",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-metric-rps", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-metric-errors", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-metric-latency", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-toggle-ma", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-chart-zoom-in", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-chart-zoom-out", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-chart-reset", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "mf_04_transform_pipeline",
+    "name": "Build multi-step data transform pipeline, run and save preset",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#tab-transform", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-step-clamp", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-step-sla", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-run-transform", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#btn-save-preset", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-reset-steps", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "mf_05_alert_rules_and_simulation",
+    "name": "Create alert rule, ingest spike, and run alert simulation",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-ingest-spike", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#tab-alerts", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-alert-name", "value": "High Latency Alert", "timeout_ms": 5000},
+      {"type": "fill", "selector": "#input-alert-threshold", "value": "120", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-add-alert-rule", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "assert_text", "value": "High Latency Alert", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-simulate-alerts", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 400},
+      {"type": "assert_visible", "selector": "#alert-events-list", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "mf_06_schema_validator_and_anomalies",
+    "name": "Run schema validation and Z-score anomaly detection",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#tab-validator", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-run-schema-check", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#btn-detect-anomalies", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "assert_visible", "selector": "#validator-report-box", "timeout_ms": 5000}
+    ]
+  },
+  {
+    "step_id": "mf_07_compare_search_and_io",
+    "name": "Compare halves, export JSON/CSV, and re-import dataset",
+    "route": "/",
+    "actions": [
+      {"type": "click", "selector": "#btn-compare-halves", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "fill", "selector": "#input-row-search", "value": "auth", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-toggle-density", "timeout_ms": 5000},
+      {"type": "click", "selector": "#tab-io", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-export-csv", "timeout_ms": 5000},
+      {"type": "click", "selector": "#btn-export-json", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 300},
+      {"type": "click", "selector": "#btn-import-payload", "timeout_ms": 5000},
+      {"type": "wait_for", "value": 400},
+      {"type": "assert_no_raw_keys", "timeout_ms": 3000}
+    ]
+  }
+]
