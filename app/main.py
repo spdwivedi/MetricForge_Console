@@ -114,3 +114,42 @@ def query_dataset(did: int, payload: dict[str, Any]) -> dict[str, Any]:
         )
     finally:
         conn.close()
+
+
+@app.get("/api/datasets/{did}/series")
+def dataset_series(did: int, field: str = "latency_ms", window: int = 3) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        rows = json.loads(row["rows_json"])
+        win = max(1, min(int(window), 20))
+        vals: list[float] = []
+        points: list[dict[str, Any]] = []
+        for r in rows:
+            val = float(r.get(field, 0.0) or 0.0)
+            vals.append(val)
+            points.append({"ts": r.get("ts", ""), "service": r.get("service", ""), "value": round(val, 3)})
+        ma: list[float] = []
+        for i in range(len(vals)):
+            seg = vals[max(0, i - win + 1) : i + 1]
+            ma.append(round(sum(seg) / len(seg), 3))
+        svals = sorted(vals) if vals else [0.0]
+        p95 = svals[min(len(svals) - 1, int(0.95 * (len(svals) - 1)))]
+        return {
+            "dataset_id": did,
+            "field": field,
+            "window": win,
+            "points": points,
+            "moving_avg": ma,
+            "stats": {
+                "min": round(min(svals), 3),
+                "max": round(max(svals), 3),
+                "avg": round(sum(svals) / len(svals), 3),
+                "p95": round(p95, 3),
+            },
+        }
+    finally:
+        conn.close()

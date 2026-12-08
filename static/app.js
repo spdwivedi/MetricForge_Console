@@ -1,7 +1,13 @@
+import { renderSeriesChart } from "/static/chart.js";
+
 const state = {
   datasets: [],
   activeDataset: null,
   displayedRows: [],
+  chartField: "latency_ms",
+  chartZoom: 1.0,
+  showMa: false,
+  seriesCache: null,
 };
 
 export function showToast(msg) {
@@ -71,6 +77,18 @@ function renderDatasetSelect() {
   document.getElementById("kpi-p95").textContent = `${state.activeDataset?.p95_latency || 0}ms`;
 }
 
+async function refreshSeriesChart() {
+  if (!state.activeDataset) return;
+  const data = await api(`/api/datasets/${state.activeDataset.id}/series?field=${encodeURIComponent(state.chartField)}&window=3`);
+  state.seriesCache = data;
+  renderSeriesChart(document.getElementById("metric-chart-svg"), data, {
+    field: state.chartField,
+    showMa: state.showMa,
+    zoom: state.chartZoom,
+    tooltipEl: document.getElementById("chart-tooltip"),
+  });
+}
+
 async function loadDatasets(selectId = null) {
   const data = await api("/api/datasets");
   state.datasets = data.datasets || [];
@@ -82,7 +100,7 @@ async function loadDatasets(selectId = null) {
   state.displayedRows = state.activeDataset?.rows || [];
   renderDatasetSelect();
   renderTable(state.displayedRows);
-  renderBasicChart(state.displayedRows);
+  await refreshSeriesChart();
 }
 
 function wireTabs() {
@@ -172,6 +190,37 @@ async function init() {
   document.getElementById("btn-sort-asc")?.addEventListener("click", () => runQuery({ sort_by: "latency_ms", sort_dir: "asc" }));
   document.getElementById("btn-sort-desc")?.addEventListener("click", () => runQuery({ sort_by: "latency_ms", sort_dir: "desc" }));
   document.getElementById("btn-group-service")?.addEventListener("click", () => runQuery({ group_by: "service" }));
+
+  // Phase 3: Interactive SVG series switcher, moving average & zoom
+  document.getElementById("btn-metric-latency")?.addEventListener("click", async () => {
+    state.chartField = "latency_ms";
+    await refreshSeriesChart();
+  });
+  document.getElementById("btn-metric-rps")?.addEventListener("click", async () => {
+    state.chartField = "rps";
+    await refreshSeriesChart();
+  });
+  document.getElementById("btn-metric-errors")?.addEventListener("click", async () => {
+    state.chartField = "error_rate";
+    await refreshSeriesChart();
+  });
+  document.getElementById("btn-toggle-ma")?.addEventListener("click", async () => {
+    state.showMa = !state.showMa;
+    await refreshSeriesChart();
+    showToast(state.showMa ? "Moving average enabled" : "Moving average hidden");
+  });
+  document.getElementById("btn-chart-zoom-in")?.addEventListener("click", async () => {
+    state.chartZoom = Math.min(4.0, +(state.chartZoom + 0.5).toFixed(2));
+    await refreshSeriesChart();
+  });
+  document.getElementById("btn-chart-zoom-out")?.addEventListener("click", async () => {
+    state.chartZoom = Math.max(1.0, +(state.chartZoom - 0.5).toFixed(2));
+    await refreshSeriesChart();
+  });
+  document.getElementById("btn-chart-reset")?.addEventListener("click", async () => {
+    state.chartZoom = 1.0;
+    await refreshSeriesChart();
+  });
 }
 
 window.addEventListener("DOMContentLoaded", init);
