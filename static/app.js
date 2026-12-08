@@ -128,6 +128,50 @@ async function init() {
     await loadDatasets(state.activeDataset?.id);
     showToast("Dataset refreshed");
   });
+
+  // Phase 2: Live filter, sort & group-by pipeline
+  async function runQuery(extra = {}) {
+    if (!state.activeDataset) return;
+    const filterField = document.getElementById("select-filter-field")?.value || null;
+    const filterOp = document.getElementById("select-filter-op")?.value || null;
+    const filterValRaw = document.getElementById("input-filter-value")?.value?.trim();
+    const payload = {
+      filter_field: filterValRaw ? filterField : null,
+      filter_op: filterValRaw ? filterOp : null,
+      filter_value: filterValRaw || null,
+      ...extra,
+    };
+    const res = await api(`/api/datasets/${state.activeDataset.id}/query`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    state.displayedRows = res.rows || [];
+    renderTable(state.displayedRows);
+    renderBasicChart(state.displayedRows);
+    if (res.groups) {
+      const box = document.getElementById("compare-result-box");
+      if (box) {
+        const summary = Object.entries(res.groups)
+          .map(([k, v]) => `${k}: n=${v.count}, avg=${v.avg_latency.toFixed(1)}ms, p95=${v.p95_latency.toFixed(1)}ms`)
+          .join(" | ");
+        box.textContent = `Grouped by service — ${summary}`;
+      }
+    }
+    showToast(`Query returned ${res.filtered_count} rows`);
+  }
+
+  document.getElementById("btn-apply-filter")?.addEventListener("click", () => runQuery());
+  document.getElementById("btn-clear-filter")?.addEventListener("click", () => {
+    const inp = document.getElementById("input-filter-value");
+    if (inp) inp.value = "";
+    state.displayedRows = state.activeDataset?.rows || [];
+    renderTable(state.displayedRows);
+    renderBasicChart(state.displayedRows);
+    showToast("Filter cleared");
+  });
+  document.getElementById("btn-sort-asc")?.addEventListener("click", () => runQuery({ sort_by: "latency_ms", sort_dir: "asc" }));
+  document.getElementById("btn-sort-desc")?.addEventListener("click", () => runQuery({ sort_by: "latency_ms", sort_dir: "desc" }));
+  document.getElementById("btn-group-service")?.addEventListener("click", () => runQuery({ group_by: "service" }));
 }
 
 window.addEventListener("DOMContentLoaded", init);

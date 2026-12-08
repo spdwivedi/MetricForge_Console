@@ -5,11 +5,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.db import DEFAULT_SCHEMA, build_seed_rows, get_conn, init_db, row_to_dataset, utc_now
+from app.transformer import query_rows
 from app.models import DatasetCreate
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -88,5 +89,28 @@ def delete_dataset(did: int) -> dict[str, Any]:
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Dataset not found")
         return {"deleted": True, "id": did}
+    finally:
+        conn.close()
+
+
+@app.post("/api/datasets/{did}/query")
+def query_dataset(did: int, payload: dict[str, Any]) -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        ds = row_to_dataset(row)
+        return query_rows(
+            ds["rows"],
+            filter_field=payload.get("filter_field"),
+            filter_op=payload.get("filter_op"),
+            filter_value=payload.get("filter_value"),
+            sort_by=payload.get("sort_by"),
+            sort_dir=payload.get("sort_dir", "asc"),
+            limit=payload.get("limit"),
+            group_by=payload.get("group_by"),
+        )
     finally:
         conn.close()
