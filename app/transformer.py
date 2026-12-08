@@ -1,74 +1,66 @@
-from __future__ import annotations
+from fastapi import APIRouter, HTTPException
+from typing import List, Dict, Any
+import json
+from app.db import get_conn, init_db
 
-import math
-from typing import Any, Dict, List, Optional
+transformer_router = APIRouter()
+presets: Dict[str, List[Dict[str, Any]]] = {}
 
-
-def calculate_p95(values: List[float]) -> float:
-    if not values:
-        return 0.0
-    sorted_val = sorted(values)
-    index = int(math.ceil(0.95 * len(sorted_val))) - 1
-    return float(sorted_val[max(0, index)])
-
-def query_rows(
-    rows: List[Dict[str, Any]],
-    filter_field: Optional[str] = None,
-    filter_op: Optional[str] = None,
-    filter_value: Optional[Any] = None,
-    sort_by: Optional[str] = None,
-    sort_dir: Optional[str] = 'asc',
-    limit: Optional[int] = None,
-    group_by: Optional[str] = None
-) -> Dict[str, Any]:
-    filtered = list(rows)
-    if filter_field and filter_op and filter_value is not None:
-        def check(r):
-            v = r.get(filter_field)
-            if v is None:
-                return False
-            target = filter_value
-            if isinstance(v, (int, float)) and not isinstance(target, (int, float)):
-                try:
-                    target = float(target)
-                except (ValueError, TypeError):
-                    pass
-            if filter_op == 'gt': return v > target
-            if filter_op == 'gte': return v >= target
-            if filter_op == 'lt': return v < target
-            if filter_op == 'lte': return v <= target
-            if filter_op == 'eq': return str(v) == str(target) if isinstance(target, str) and not isinstance(v, str) else v == target
-            if filter_op == 'contains': return str(target).lower() in str(v).lower()
-            return True
-        filtered = [r for r in filtered if check(r)]
-
+def query_rows(rows, filter_field=None, filter_op=None, filter_value=None, sort_by=None, sort_dir='asc', limit=None, group_by=None):
+    filtered = rows
+    if filter_field and filter_op:
+        ops = {'gt': lambda a, b: a > b, 'gte': lambda a, b: a >= b, 'lt': lambda a, b: a < b, 'lte': lambda a, b: a <= b, 'eq': lambda a, b: a == b, 'contains': lambda a, b: str(b) in str(a)}
+        filtered = [r for r in rows if ops.get(filter_op, lambda a, b: True)(r.get(filter_field), filter_value)]
     if sort_by:
-        reverse = (sort_dir or 'asc').lower() == 'desc'
-        filtered.sort(key=lambda r: (r.get(sort_by) is None, r.get(sort_by)), reverse=reverse)
-
-    if limit is not None and limit > 0:
+        filtered.sort(key=lambda x: x.get(sort_by, 0), reverse=(sort_dir == 'desc'))
+    if limit:
         filtered = filtered[:limit]
-
-    groups_res = None
+    groups_res = {}
     if group_by:
-        groups: Dict[str, List[Dict[str, Any]]] = {}
         for r in filtered:
-            g_val = str(r.get(group_by, 'unknown'))
-            groups.setdefault(g_val, []).append(r)
-        groups_res = {}
-        for g_val, g_rows in groups.items():
-            latencies = [r['latency_ms'] for r in g_rows if 'latency_ms' in r and isinstance(r['latency_ms'], (int, float))]
-            groups_res[g_val] = {
-                'count': len(g_rows),
-                'avg_latency': float(sum(latencies) / len(latencies)) if latencies else 0.0,
-                'min_latency': float(min(latencies)) if latencies else 0.0,
-                'max_latency': float(max(latencies)) if latencies else 0.0,
-                'p95_latency': calculate_p95(latencies)
-            }
+            val = r.get(group_by)
+            if val not in groups_res: groups_res[val] = {'count': 0, 'latencies': []}
+            groups_res[val]['count'] += 1
+            if 'latency_ms' in r: groups_res[val]['latencies'].append(r['latency_ms'])
+        for k, v in groups_res.items():
+            lats = v['latencies']
+            v.update({'avg_latency': sum(lats)/len(lats) if lats else 0, 'min_latency': min(lats) if lats else 0, 'max_latency': max(lats) if lats else 0, 'p95_latency': sorted(lats)[int(len(lats)*0.95)] if lats else 0})
+            del v['latencies']
+    return {'total_count': len(rows), 'filtered_count': len(filtered), 'rows': filtered, 'groups': groups_res}
 
-    return {
-        'total_count': len(rows),
-        'filtered_count': len(filtered),
-        'rows': filtered,
-        'groups': groups_res
-    }
+@transformer_router.post("/api/datasets/{did}/transform")
+def transform_dataset(did: str, payload: Dict[str, Any]):
+    init_db()
+    conn = get_conn()
+    cursor = conn.cursor()
+    cursor.execute("SELECT rows_json FROM datasets WHERE id = ?", (did,))
+    row = cursor.fetchone()
+    if not row: raise HTTPException(status_code=404)
+    rows = json.loads(row[0])
+    steps = payload.get('steps', [])
+    transformed = rows
+    for step in steps:
+        op = step.get('op') or step.get('step')
+        if op == 'clamp_outliers':
+            field = step.get('field', 'latency_ms')
+            for r in transformed:
+                r[field] = max(step.get('min_val', 0), min(r.get(field, 0), step.get('max_val', 500)))
+        elif op == 'normalize_0_1': transformed = [{'latency_ms': r.get('latency_ms', 0)/1000} for r in transformed]
+        elif op == 'scale_multiply': transformed = [{'latency_ms': r.get('latency_ms', 0) * step.get('factor', 1)} for r in transformed]
+        elif op == 'deduplicate': transformed = list({r['id']: r for r in transformed}.values())
+        elif op == 'compute_sla_flag': [r.update({'sla_ok': r.get('latency_ms', 0) < 500}) for r in transformed]
+    if payload.get('commit'):
+        cursor.execute("UPDATE datasets SET rows_json = ? WHERE id = ?", (json.dumps(transformed), did))
+        conn.commit()
+    conn.close()
+    return {'dataset_id': did, 'rows': transformed, 'count': len(transformed)}
+
+@transformer_router.get("/api/datasets/{did}/presets")
+def get_presets(did: str):
+    return {'presets': presets.get(did, [])}
+
+@transformer_router.post("/api/datasets/{did}/presets")
+def save_preset(did: str, payload: Dict[str, Any]):
+    if did not in presets: presets[did] = []
+    presets[did].append(payload)
+    return {'status': 'saved'}

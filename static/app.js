@@ -8,9 +8,11 @@ const state = {
   chartZoom: 1.0,
   showMa: false,
   seriesCache: null,
+  queuedTransformSteps: [],
+  presets: [],
 };
 
-export function showToast(msg) {
+function showToast(msg) {
   const el = document.getElementById("toast-banner");
   if (!el) return;
   el.textContent = msg;
@@ -89,6 +91,75 @@ async function refreshSeriesChart() {
   });
 }
 
+function renderTransformSteps() {
+  const box = document.getElementById("transform-steps-list");
+  if (!box) return;
+  if (!state.queuedTransformSteps.length) {
+    box.innerHTML = `<p class="muted">No transform steps queued.</p>`;
+    return;
+  }
+  box.innerHTML = state.queuedTransformSteps
+    .map(
+      (step, idx) => `
+    <div class="list-item">
+      <span>${idx + 1}. <strong>${step.type}</strong> (${step.field || "all"})</span>
+      <button class="btn btn-sm btn-ghost btn-remove-step" data-idx="${idx}">✕</button>
+    </div>
+  `
+    )
+    .join("");
+
+  box.querySelectorAll(".btn-remove-step").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const idx = Number(e.currentTarget.getAttribute("data-idx"));
+      state.queuedTransformSteps.splice(idx, 1);
+      renderTransformSteps();
+    });
+  });
+}
+
+async function loadPresets() {
+  if (!state.activeDataset) return;
+  try {
+    const res = await api(`/api/datasets/${state.activeDataset.id}/presets`);
+    state.presets = res.presets || [];
+    renderPresets();
+  } catch (err) {
+    console.warn("Failed loading presets:", err);
+  }
+}
+
+function renderPresets() {
+  const box = document.getElementById("presets-list");
+  if (!box) return;
+  if (!state.presets.length) {
+    box.innerHTML = `<p class="muted">No saved presets.</p>`;
+    return;
+  }
+  box.innerHTML = state.presets
+    .map(
+      (p) => `
+    <div class="list-item">
+      <span><strong>${p.name}</strong> (${(p.steps || []).length} steps)</span>
+      <button class="btn btn-sm btn-accent btn-apply-preset" data-id="${p.id}">Apply</button>
+    </div>
+  `
+    )
+    .join("");
+
+  box.querySelectorAll(".btn-apply-preset").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      const pid = Number(e.currentTarget.getAttribute("data-id"));
+      const preset = state.presets.find((p) => p.id === pid);
+      if (preset && preset.steps) {
+        state.queuedTransformSteps = [...preset.steps];
+        renderTransformSteps();
+        showToast(`Loaded preset "${preset.name}"`);
+      }
+    });
+  });
+}
+
 async function loadDatasets(selectId = null) {
   const data = await api("/api/datasets");
   state.datasets = data.datasets || [];
@@ -101,6 +172,7 @@ async function loadDatasets(selectId = null) {
   renderDatasetSelect();
   renderTable(state.displayedRows);
   await refreshSeriesChart();
+  await loadPresets();
 }
 
 function wireTabs() {
@@ -220,6 +292,57 @@ async function init() {
   document.getElementById("btn-chart-reset")?.addEventListener("click", async () => {
     state.chartZoom = 1.0;
     await refreshSeriesChart();
+  });
+
+  // Phase 4: Multi-Step Data Transformer Pipeline & Preset Persistence
+  document.getElementById("btn-add-step-clamp")?.addEventListener("click", () => {
+    state.queuedTransformSteps.push({ type: "clamp_outliers", field: "latency_ms", min: 0, max: 200 });
+    renderTransformSteps();
+  });
+  document.getElementById("btn-add-step-normalize")?.addEventListener("click", () => {
+    state.queuedTransformSteps.push({ type: "normalize_0_1", field: "latency_ms" });
+    renderTransformSteps();
+  });
+  document.getElementById("btn-add-step-sla")?.addEventListener("click", () => {
+    state.queuedTransformSteps.push({ type: "compute_sla_flag", threshold: 100 });
+    renderTransformSteps();
+  });
+  document.getElementById("btn-reset-steps")?.addEventListener("click", () => {
+    state.queuedTransformSteps = [];
+    renderTransformSteps();
+    showToast("Transform steps reset");
+  });
+
+  document.getElementById("btn-run-transform")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    if (!state.queuedTransformSteps.length) {
+      showToast("No transform steps queued");
+      return;
+    }
+    const res = await api(`/api/datasets/${state.activeDataset.id}/transform`, {
+      method: "POST",
+      body: JSON.stringify({ steps: state.queuedTransformSteps }),
+    });
+    state.displayedRows = res.rows || [];
+    renderTable(state.displayedRows);
+    renderBasicChart(state.displayedRows);
+    showToast(`Applied ${state.queuedTransformSteps.length} transform step(s)`);
+  });
+
+  document.getElementById("btn-save-preset")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    if (!state.queuedTransformSteps.length) {
+      showToast("Queue steps before saving preset");
+      return;
+    }
+    const name = prompt("Enter preset name:", `Preset ${state.presets.length + 1}`);
+    if (!name) return;
+    await api(`/api/datasets/${state.activeDataset.id}/presets`, {
+      method: "POST",
+      body: JSON.stringify({ name, steps: state.queuedTransformSteps }),
+    });
+    showToast(`Saved preset "${name}"`);
+    await loadPresets();
   });
 }
 
