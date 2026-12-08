@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.alerts import router as alerts_router
 from app.db import DEFAULT_SCHEMA, build_seed_rows, get_conn, init_db, row_to_dataset, utc_now
 from app.transformer import query_rows, transformer_router
 from app.models import DatasetCreate
@@ -18,6 +19,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="MetricForge Console", version="1.0.0")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(transformer_router)
+app.include_router(alerts_router)
 
 
 @app.on_event("startup")

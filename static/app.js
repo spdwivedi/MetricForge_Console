@@ -344,6 +344,82 @@ async function init() {
     showToast(`Saved preset "${name}"`);
     await loadPresets();
   });
+
+  // Phase 5: Alert Rule Engine & Live Alert Simulation
+  async function loadAlerts() {
+    if (!state.activeDataset) return;
+    const [rulesRes, eventsRes] = await Promise.all([
+      api(`/api/datasets/${state.activeDataset.id}/alerts/rules`),
+      api(`/api/datasets/${state.activeDataset.id}/alerts/events`),
+    ]);
+    const rules = rulesRes.rules || [];
+    const events = eventsRes.events || [];
+    const kpiAlerts = document.getElementById("kpi-alerts");
+    if (kpiAlerts) kpiAlerts.textContent = String(events.length);
+    const rulesList = document.getElementById("alert-rules-list");
+    if (rulesList) {
+      rulesList.innerHTML = rules.length
+        ? rules
+            .map(
+              (r) => `
+          <div class="list-item">
+            <div><strong>${r.name}</strong><div class="muted">${r.metric_field} ${r.operator} ${r.threshold} (${r.severity})</div></div>
+            <div class="btn-row">
+              <button class="btn btn-sm btn-ghost btn-toggle-alert" data-id="${r.id}" type="button">${r.enabled ? "Disable" : "Enable"}</button>
+              <button class="btn btn-sm btn-danger btn-del-alert" data-id="${r.id}" type="button">Del</button>
+            </div>
+          </div>`
+            )
+            .join("")
+        : `<p class="muted">No alert rules configured.</p>`;
+      rulesList.querySelectorAll(".btn-toggle-alert").forEach((b) =>
+        b.addEventListener("click", async () => {
+          await api(`/api/alerts/rules/${b.getAttribute("data-id")}/toggle`, { method: "PATCH" });
+          await loadAlerts();
+        })
+      );
+      rulesList.querySelectorAll(".btn-del-alert").forEach((b) =>
+        b.addEventListener("click", async () => {
+          await api(`/api/alerts/rules/${b.getAttribute("data-id")}`, { method: "DELETE" });
+          await loadAlerts();
+        })
+      );
+    }
+    const eventsList = document.getElementById("alert-events-list");
+    if (eventsList) {
+      eventsList.innerHTML = events.length
+        ? events.map((e) => `<div class="list-item"><span>${e.message}</span></div>`).join("")
+        : `<p class="muted">No simulated alerts yet.</p>`;
+    }
+  }
+
+  document.getElementById("tab-alerts")?.addEventListener("click", loadAlerts);
+  document.getElementById("btn-add-alert-rule")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    const name = (document.getElementById("input-alert-name")?.value || "").trim() || "High Latency Alert";
+    const metric_field = document.getElementById("select-alert-field")?.value || "latency_ms";
+    const threshold = Number(document.getElementById("input-alert-threshold")?.value || 100);
+    const severity = document.getElementById("select-alert-severity")?.value || "warning";
+    await api(`/api/datasets/${state.activeDataset.id}/alerts/rules`, {
+      method: "POST",
+      body: JSON.stringify({ name, metric_field, operator: "gt", threshold, severity }),
+    });
+    await loadAlerts();
+    showToast(`Added alert rule "${name}"`);
+  });
+  document.getElementById("btn-simulate-alerts")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    const res = await api(`/api/datasets/${state.activeDataset.id}/alerts/simulate`, { method: "POST" });
+    await loadAlerts();
+    showToast(`Simulated ${res.rules_evaluated} rule(s): ${res.triggered_count} alert(s) triggered`);
+  });
+  document.getElementById("btn-ack-alerts")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    await api(`/api/datasets/${state.activeDataset.id}/alerts/events`, { method: "DELETE" });
+    await loadAlerts();
+    showToast("Acknowledged all alerts");
+  });
+  await loadAlerts();
 }
 
 window.addEventListener("DOMContentLoaded", init);
