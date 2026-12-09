@@ -11,6 +11,7 @@ from app.models import DatasetCreate
 from app.transformer import router as transformer_router
 from app.alerts import router as alerts_router
 from app.validator import router as validator_router
+from app.io_export import router as io_export_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -27,6 +28,7 @@ app.mount("/static", StaticFiles(directory=static_dir), name="static")
 app.include_router(transformer_router)
 app.include_router(alerts_router)
 app.include_router(validator_router)
+app.include_router(io_export_router)
 
 @app.get("/")
 async def serve_index():
