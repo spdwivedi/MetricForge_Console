@@ -1,5 +1,5 @@
 import os
-import os
+import math
 import json
 from datetime import datetime
 from contextlib import asynccontextmanager
@@ -128,3 +128,19 @@ async def delete_dataset(did: int):
     conn.commit()
     conn.close()
     return {"status": "deleted", "id": did}
+
+@app.get("/api/datasets/{did}/series")
+async def get_series(did: int, field: str, window: int = 3):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT rows_json FROM datasets WHERE id = ?", (did,))
+    r = cursor.fetchone()
+    conn.close()
+    if not r: raise HTTPException(status_code=404, detail="Dataset not found")
+    rows = json.loads(r["rows_json"])
+    values = [float(row.get(field, 0)) for row in rows]
+    ma = []
+    for i in range(len(values)):
+        subset = values[max(0, i - window + 1):i + 1]
+        ma.append(sum(subset) / len(subset))
+    return {"points": values, "moving_average": ma, "stats": {"min": min(values or [0]), "max": max(values or [0])}}
