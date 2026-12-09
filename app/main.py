@@ -224,6 +224,22 @@ def ingest_telemetry(did: int, payload: dict[str, Any] | None = None) -> dict[st
         conn.close()
 
 
+@app.get("/api/system/summary")
+def get_system_summary() -> dict[str, Any]:
+    init_db()
+    conn = get_conn()
+    try:
+        ds_count = conn.execute("SELECT count(*) FROM datasets").fetchone()[0]
+        total_rows = 0
+        for row in conn.execute("SELECT rows_json FROM datasets").fetchall():
+            total_rows += len(json.loads(row[0]))
+        alert_rules = conn.execute("SELECT count(*) FROM alert_rules").fetchone()[0]
+        triggered = conn.execute("SELECT count(*) FROM alert_events").fetchone()[0]
+        presets = conn.execute("SELECT count(*) FROM transform_presets").fetchone()[0]
+        return {"datasets": ds_count, "total_rows": total_rows, "alert_rules": alert_rules, "triggered_alerts": triggered, "presets": presets}
+    finally:
+        conn.close()
+
 @app.get("/api/datasets/{did}/compare")
 def compare_dataset_halves(did: int) -> dict[str, Any]:
     """Phase 9: Compare first half vs second half of dataset rows."""
