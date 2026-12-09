@@ -1,7 +1,7 @@
 import os
 import math
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, status
 from fastapi.staticfiles import StaticFiles
@@ -132,6 +132,26 @@ async def delete_dataset(did: int):
     conn.commit()
     conn.close()
     return {"status": "deleted", "id": did}
+
+@app.post("/api/datasets/{did}/ingest")
+async def ingest_data(did: int, payload: dict):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT rows_json FROM datasets WHERE id = ?", (did,))
+    r = cursor.fetchone()
+    if not r:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    rows = json.loads(r["rows_json"])
+    mode = payload.get("mode", "normal")
+    count = payload.get("count", 1)
+    for _ in range(count):
+        val = 100.0 if mode == "spike" else 20.0
+        rows.append({"ts": datetime.now(timezone.utc).isoformat(), "cpu_usage": val, "latency_ms": val})
+    cursor.execute("UPDATE datasets SET rows_json = ? WHERE id = ?", (json.dumps(rows), did))
+    conn.commit()
+    conn.close()
+    return {"total_rows": len(rows)}
 
 @app.get("/api/datasets/{did}/series")
 async def get_series(did: int, field: str, window: int = 3):
