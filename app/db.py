@@ -125,7 +125,10 @@ def init_db() -> str:
 
 def row_to_dataset(row: sqlite3.Row) -> dict[str, Any]:
     rows = json.loads(row["rows_json"])
-    latencies = sorted(float(r.get("latency_ms", 0)) for r in rows) if rows else [0.0]
+    def safe_float(val):
+        try: return float(val)
+        except (ValueError, TypeError): return 0.0
+    latencies = sorted(safe_float(r.get("latency_ms", 0)) for r in rows) if rows else [0.0]
     p95_idx = min(len(latencies) - 1, int(0.95 * (len(latencies) - 1)))
     return {
         "id": row["id"],

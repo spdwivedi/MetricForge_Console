@@ -420,6 +420,57 @@ async function init() {
     showToast("Acknowledged all alerts");
   });
   await loadAlerts();
+
+  // Phase 6: Strict JSON Schema Validator & Anomaly Detector Wiring
+  document.getElementById("btn-run-schema-check")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    try {
+      const res = await api(`/api/datasets/${state.activeDataset.id}/validate-schema`, { method: "POST" });
+      const reportBox = document.getElementById("validator-report-box");
+      if (reportBox) {
+        if (res.valid) {
+          reportBox.textContent = `Schema Check PASSED: All ${res.checked_rows} checked rows conform to schema.`;
+        } else {
+          const violationSummary = res.violations
+            .slice(0, 10)
+            .map((v) => `Row #${v.row} [${v.field}]: ${v.error}`)
+            .join("\n");
+          reportBox.textContent = `Schema Check FAILED: Found ${res.violations.length} violation(s) across ${res.checked_rows} rows.\n\n${violationSummary}`;
+        }
+      }
+      showToast(res.valid ? "Schema validation passed" : `Schema validation failed: ${res.violations.length} violation(s)`);
+    } catch (err) {
+      console.error("Schema check error:", err);
+      showToast("Schema validation error");
+    }
+  });
+
+  document.getElementById("btn-detect-anomalies")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    const thresholdVal = Number(document.getElementById("input-z-threshold")?.value || 2.0);
+    try {
+      const res = await api(`/api/datasets/${state.activeDataset.id}/detect-anomalies`, {
+        method: "POST",
+        body: JSON.stringify({ field: "latency_ms", threshold: thresholdVal }),
+      });
+      const reportBox = document.getElementById("validator-report-box");
+      if (reportBox) {
+        if (res.count === 0) {
+          reportBox.textContent = `Anomaly Detection completed for ${res.field} (threshold z > ${res.threshold}): No anomalies detected (mean=${res.mean.toFixed(2)}, std=${res.std.toFixed(2)}).`;
+        } else {
+          const anomalyList = res.anomalies
+            .slice(0, 10)
+            .map((a) => `Row #${a.row}: ${res.field} = ${a.value} (z-score: ${a.z_score.toFixed(2)})`)
+            .join("\n");
+          reportBox.textContent = `Anomaly Detection completed for ${res.field} (threshold z > ${res.threshold}): Detected ${res.count} anomaly(ies) (mean=${res.mean.toFixed(2)}, std=${res.std.toFixed(2)}).\n\n${anomalyList}`;
+        }
+      }
+      showToast(`Detected ${res.count} anomaly(ies) for ${res.field}`);
+    } catch (err) {
+      console.error("Anomaly detection error:", err);
+      showToast("Anomaly detection error");
+    }
+  });
 }
 
 window.addEventListener("DOMContentLoaded", init);
