@@ -155,6 +155,56 @@ async def ingest_data(did: int, payload: dict):
     conn.close()
     return {"total_rows": len(rows)}
 
+@app.get("/api/datasets/{did}/compare")
+async def compare_dataset(did: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT rows_json FROM datasets WHERE id = ?", (did,))
+    r = cursor.fetchone()
+    conn.close()
+    if not r:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    rows = json.loads(r["rows_json"])
+    if not rows:
+        return {
+            "delta_latency_pct": 0.0,
+            "delta_rps_pct": 0.0,
+            "delta_error_pct": 0.0,
+            "trend": "stable"
+        }
+    mid = max(1, len(rows) // 2)
+    first_half = rows[:mid]
+    second_half = rows[mid:]
+
+    def avg(lst, key):
+        vals = [float(item.get(key, 0)) for item in lst if key in item]
+        return sum(vals) / len(vals) if vals else 0.0
+
+    lat1 = avg(first_half, "latency_ms")
+    lat2 = avg(second_half, "latency_ms")
+    delta_latency_pct = ((lat2 - lat1) / lat1 * 100.0) if lat1 else 0.0
+
+    rps1 = avg(first_half, "rps")
+    rps2 = avg(second_half, "rps")
+    delta_rps_pct = ((rps2 - rps1) / rps1 * 100.0) if rps1 else 0.0
+
+    err1 = avg(first_half, "error_rate")
+    err2 = avg(second_half, "error_rate")
+    delta_error_pct = ((err2 - err1) / err1 * 100.0) if err1 else 0.0
+
+    trend = "stable"
+    if delta_latency_pct > 5.0 or delta_error_pct > 5.0:
+        trend = "degrading"
+    elif delta_latency_pct < -5.0 or delta_error_pct < -5.0:
+        trend = "improving"
+
+    return {
+        "delta_latency_pct": round(delta_latency_pct, 2),
+        "delta_rps_pct": round(delta_rps_pct, 2),
+        "delta_error_pct": round(delta_error_pct, 2),
+        "trend": trend
+    }
+
 @app.get("/api/datasets/{did}/series")
 async def get_series(did: int, field: str, window: int = 3):
     conn = get_db_connection()
