@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from app.db import init_db, get_db_connection
 from app.models import DatasetCreate
 from app.transformer import router as transformer_router
+from app.alerts import router as alerts_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -23,6 +24,7 @@ if not os.path.exists(static_dir):
     os.makedirs(static_dir, exist_ok=True)
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
 app.include_router(transformer_router)
+app.include_router(alerts_router)
 
 @app.get("/")
 async def serve_index():
