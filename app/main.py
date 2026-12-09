@@ -45,6 +45,30 @@ async def health_check():
         "db_mode": "wal"
     }
 
+@app.get("/api/system/summary")
+async def get_system_summary():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM datasets")
+    datasets = cursor.fetchone()[0]
+    cursor.execute("SELECT SUM(length(rows_json)) FROM datasets")
+    total_rows = cursor.fetchone()[0] or 0
+    cursor.execute("SELECT COUNT(*) FROM alert_rules")
+    rules = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM alert_events")
+    alerts = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM transform_presets")
+    presets = cursor.fetchone()[0]
+    conn.close()
+    return {
+        "datasets": datasets,
+        "total_rows": total_rows,
+        "alert_rules": rules,
+        "triggered_alerts": alerts,
+        "presets": presets,
+        "p95": 0.0
+    }
+
 @app.get("/api/datasets")
 async def list_datasets():
     conn = get_db_connection()
