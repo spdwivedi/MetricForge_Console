@@ -14,6 +14,7 @@ from app.db import DEFAULT_SCHEMA, build_seed_rows, get_conn, init_db, row_to_da
 from app.transformer import query_rows, transformer_router
 from app.models import DatasetCreate
 from app.validator import router as validator_router
+from app.io_export import router as io_export_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -22,6 +23,7 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.include_router(transformer_router)
 app.include_router(alerts_router)
 app.include_router(validator_router)
+app.include_router(io_export_router)
 
 
 @app.on_event("startup")
