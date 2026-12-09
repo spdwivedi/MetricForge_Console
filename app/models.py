@@ -1,16 +1,8 @@
-from pydantic import BaseModel, Field
-from typing import List, Dict, Any, Optional
+from pydantic import BaseModel
+from typing import Optional, Any
 
 class DatasetCreate(BaseModel):
     name: str
-    schema_json: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
-    rows_json: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
-
-class DatasetResponse(BaseModel):
-    id: int
-    name: str
-    schema_json: List[Dict[str, Any]]
-    rows_json: List[Dict[str, Any]]
-    created_at: str
-    updated_at: str
-    summary_stats: Optional[Dict[str, Any]] = None
+    schema_json: Optional[Any] = None
+    rows_json: Optional[Any] = None
+    csv_data: Optional[str] = None
