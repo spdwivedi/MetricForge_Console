@@ -486,6 +486,31 @@ async function init() {
   document.getElementById("btn-ingest-normal")?.addEventListener("click", () => runIngest("normal", 3));
   document.getElementById("btn-ingest-spike")?.addEventListener("click", () => runIngest("spike", 5));
   document.getElementById("btn-seed-burst")?.addEventListener("click", () => runIngest("normal", 10));
+
+  // Phase 9: Compare Snapshots, Quick Search & Density Controls
+  document.getElementById("btn-compare-halves")?.addEventListener("click", async () => {
+    if (!state.activeDataset) return;
+    const res = await api(`/api/datasets/${state.activeDataset.id}/compare`);
+    const box = document.getElementById("compare-result-box");
+    if (box) {
+      box.textContent = `Compare Halves (${res.trend.toUpperCase()}): Latency ${res.delta_latency_pct >= 0 ? "+" : ""}${res.delta_latency_pct}% | RPS ${res.delta_rps_pct >= 0 ? "+" : ""}${res.delta_rps_pct}% | Errors ${res.delta_error_pct >= 0 ? "+" : ""}${res.delta_error_pct}%`;
+    }
+    showToast(`Trend: ${res.trend} (Latency ${res.delta_latency_pct}%)`);
+  });
+
+  document.getElementById("input-row-search")?.addEventListener("input", (e) => {
+    const q = String(e.target.value || "").trim().toLowerCase();
+    const base = state.activeDataset?.rows || [];
+    state.displayedRows = q
+      ? base.filter((r) => JSON.stringify(r).toLowerCase().includes(q))
+      : base;
+    renderTable(state.displayedRows);
+  });
+
+  document.getElementById("btn-toggle-density")?.addEventListener("click", () => {
+    document.body.classList.toggle("compact-density");
+    showToast(document.body.classList.contains("compact-density") ? "Compact density enabled" : "Standard density enabled");
+  });
 }
 
 window.addEventListener("DOMContentLoaded", init);

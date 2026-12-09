@@ -222,3 +222,58 @@ def ingest_telemetry(did: int, payload: dict[str, Any] | None = None) -> dict[st
         }
     finally:
         conn.close()
+
+
+@app.get("/api/datasets/{did}/compare")
+def compare_dataset_halves(did: int) -> dict[str, Any]:
+    """Phase 9: Compare first half vs second half of dataset rows."""
+    init_db()
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        rows = json.loads(row["rows_json"])
+        if len(rows) < 2:
+            return {
+                "dataset_id": did,
+                "first_half_count": len(rows),
+                "second_half_count": 0,
+                "delta_latency_pct": 0.0,
+                "delta_rps_pct": 0.0,
+                "delta_error_pct": 0.0,
+                "trend": "stable",
+            }
+        mid = len(rows) // 2
+        first, second = rows[:mid], rows[mid:]
+
+        def _avg(items: list[dict[str, Any]], key: str) -> float:
+            vals = [float(r.get(key, 0.0) or 0.0) for r in items]
+            return sum(vals) / len(vals) if vals else 0.0
+
+        def _delta_pct(a: float, b: float) -> float:
+            if abs(a) < 1e-9:
+                return 0.0 if abs(b) < 1e-9 else 100.0
+            return round(((b - a) / abs(a)) * 100.0, 2)
+
+        d_lat = _delta_pct(_avg(first, "latency_ms"), _avg(second, "latency_ms"))
+        d_rps = _delta_pct(_avg(first, "rps"), _avg(second, "rps"))
+        d_err = _delta_pct(_avg(first, "error_rate"), _avg(second, "error_rate"))
+        if d_lat > 10.0 or d_err > 15.0:
+            trend = "degrading"
+        elif d_lat < -10.0 and d_err <= 5.0:
+            trend = "improving"
+        else:
+            trend = "stable"
+        return {
+            "dataset_id": did,
+            "first_half_count": len(first),
+            "second_half_count": len(second),
+            "delta_latency_pct": d_lat,
+            "delta_rps_pct": d_rps,
+            "delta_error_pct": d_err,
+            "trend": trend,
+        }
+    finally:
+        conn.close()
+
