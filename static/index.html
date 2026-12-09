@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MetricForge Console</title>
+    <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+    <header class="navbar">
+        <div class="logo">MetricForge Console</div>
+        <div id="health-badge" class="badge">Checking...</div>
+        <div class="controls">
+            <select id="dataset-select"></select>
+            <button id="btn-new-dataset" class="btn primary">+ New Dataset</button>
+            <button id="btn-seed-burst" class="btn secondary">Seed Burst</button>
+            <button id="btn-refresh-data" class="btn secondary">Refresh</button>
+        </div>
+    </header>
+
+    <main class="container">
+        <section id="dataset-view" class="card">
+            <h2 id="dataset-title">Select a Dataset</h2>
+            <div id="dataset-stats"></div>
+            <div id="dataset-table-container"></div>
+        </section>
+    </main>
+
+    <!-- New Dataset Modal -->
+    <div id="modal-new-dataset" class="modal hidden">
+        <div class="modal-content">
+            <h3>Create New Dataset</h3>
+            <label for="input-dataset-name">Dataset Name:</label>
+            <input type="text" id="input-dataset-name" placeholder="e.g. Server Metrics">
+            <div class="modal-actions">
+                <button id="btn-create-dataset-confirm" class="btn primary">Create</button>
+                <button id="btn-close-modal" class="btn secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

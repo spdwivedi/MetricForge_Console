@@ -1,0 +1,128 @@
+import os
+import os
+import json
+from datetime import datetime
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, status
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from app.db import init_db, get_db_connection
+from app.models import DatasetCreate
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+app = FastAPI(title="MetricForge Console", lifespan=lifespan)
+
+# Mount static files
+static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+if not os.path.exists(static_dir):
+    os.makedirs(static_dir, exist_ok=True)
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+@app.get("/")
+async def serve_index():
+    index_path = os.path.join(static_dir, "index.html")
+    if os.path.exists(index_path):
+        return FileResponse(index_path)
+    return {"message": "MetricForge Console API"}
+
+@app.get("/api/health")
+async def health_check():
+    return {
+        "status": "ok",
+        "app": "MetricForge Console",
+        "db_mode": "wal"
+    }
+
+@app.get("/api/datasets")
+async def list_datasets():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, schema_json, rows_json, created_at, updated_at FROM datasets ORDER BY id DESC")
+    rows = cursor.fetchall()
+    conn.close()
+    
+    datasets = []
+    for r in rows:
+        datasets.append({
+            "id": r["id"],
+            "name": r["name"],
+            "schema_json": json.loads(r["schema_json"]),
+            "rows_json": json.loads(r["rows_json"]),
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"]
+        })
+    return datasets
+
+@app.post("/api/datasets", status_code=status.HTTP_201_CREATED)
+async def create_dataset(dataset: DatasetCreate):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now = datetime.utcnow().isoformat()
+    
+    cursor.execute(
+        "INSERT INTO datasets (name, schema_json, rows_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        (dataset.name, json.dumps(dataset.schema_json), json.dumps(dataset.rows_json), now, now)
+    )
+    conn.commit()
+    did = cursor.lastrowid
+    
+    cursor.execute("SELECT id, name, schema_json, rows_json, created_at, updated_at FROM datasets WHERE id = ?", (did,))
+    r = cursor.fetchone()
+    conn.close()
+    
+    return {
+        "id": r["id"],
+        "name": r["name"],
+        "schema_json": json.loads(r["schema_json"]),
+        "rows_json": json.loads(r["rows_json"]),
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"]
+    }
+
+@app.get("/api/datasets/{did}")
+async def get_dataset(did: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, name, schema_json, rows_json, created_at, updated_at FROM datasets WHERE id = ?", (did,))
+    r = cursor.fetchone()
+    conn.close()
+    
+    if not r:
+        raise HTTPException(status_code=404, detail="Dataset not found")
+        
+    rows_data = json.loads(r["rows_json"])
+    schema_data = json.loads(r["schema_json"])
+    
+    # Calculate simple summary stats
+    summary_stats = {
+        "total_rows": len(rows_data),
+        "fields": [s["name"] for s in schema_data] if isinstance(schema_data, list) else []
+    }
+    
+    return {
+        "id": r["id"],
+        "name": r["name"],
+        "schema_json": schema_data,
+        "rows_json": rows_data,
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"],
+        "summary_stats": summary_stats
+    }
+
+@app.delete("/api/datasets/{did}")
+async def delete_dataset(did: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT id FROM datasets WHERE id = ?", (did,))
+    if not cursor.fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Dataset not found")
+        
+    cursor.execute("DELETE FROM datasets WHERE id = ?", (did,))
+    conn.commit()
+    conn.close()
+    return {"status": "deleted", "id": did}
