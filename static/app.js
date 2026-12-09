@@ -471,6 +471,21 @@ async function init() {
       showToast("Anomaly detection error");
     }
   });
+
+  // Phase 7: Synthetic Telemetry Ingestion & Spike Stress Generator
+  async function runIngest(mode, count) {
+    if (!state.activeDataset) return;
+    const res = await api(`/api/datasets/${state.activeDataset.id}/ingest`, {
+      method: "POST",
+      body: JSON.stringify({ mode, count }),
+    });
+    await loadDatasets();
+    await refreshSeriesChart();
+    showToast(`Ingested ${res.ingested_count} ${mode} row(s) — total ${res.row_count}`);
+  }
+  document.getElementById("btn-ingest-normal")?.addEventListener("click", () => runIngest("normal", 3));
+  document.getElementById("btn-ingest-spike")?.addEventListener("click", () => runIngest("spike", 5));
+  document.getElementById("btn-seed-burst")?.addEventListener("click", () => runIngest("normal", 10));
 }
 
 window.addEventListener("DOMContentLoaded", init);

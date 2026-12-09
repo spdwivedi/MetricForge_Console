@@ -158,3 +158,65 @@ def dataset_series(did: int, field: str = "latency_ms", window: int = 3) -> dict
         }
     finally:
         conn.close()
+
+
+@app.post("/api/datasets/{did}/ingest")
+def ingest_telemetry(did: int, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Phase 7: Append explicit rows or generate synthetic normal/spike telemetry rows."""
+    init_db()
+    body = payload or {}
+    mode = str(body.get("mode", "normal")).strip().lower()
+    count = max(1, min(int(body.get("count", 5 if mode == "spike" else 3) or 1), 100))
+    explicit_rows = body.get("rows")
+
+    conn = get_conn()
+    try:
+        row = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        existing = json.loads(row["rows_json"])
+        base_idx = len(existing)
+        services = ["api-gateway", "auth-svc", "worker-pool", "ledger-db"]
+        regions = ["us-east", "eu-west", "ap-south"]
+        now_ts = utc_now()
+
+        if isinstance(explicit_rows, list) and explicit_rows:
+            added = list(explicit_rows)
+        else:
+            added = []
+            for i in range(count):
+                idx = base_idx + i
+                if mode == "spike":
+                    lat = round(260.0 + (idx % 5) * 42.5, 2)
+                    rps = round(920.0 + (idx % 4) * 65.0, 2)
+                    err = round(4.2 + (idx % 3) * 1.6, 2)
+                else:
+                    lat = round(38.0 + (idx % 6) * 7.5, 2)
+                    rps = round(420.0 + (idx % 5) * 30.0, 2)
+                    err = round(0.25 + (idx % 4) * 0.15, 2)
+                added.append({
+                    "ts": now_ts,
+                    "service": services[idx % len(services)],
+                    "latency_ms": lat,
+                    "rps": rps,
+                    "error_rate": err,
+                    "region": regions[idx % len(regions)],
+                })
+
+        updated_rows = existing + added
+        conn.execute(
+            "UPDATE datasets SET rows_json = ?, updated_at = ? WHERE id = ?",
+            (json.dumps(updated_rows), now_ts, did),
+        )
+        conn.commit()
+        fresh = conn.execute("SELECT * FROM datasets WHERE id = ?", (did,)).fetchone()
+        ds = row_to_dataset(fresh)
+        return {
+            "dataset_id": did,
+            "mode": mode,
+            "ingested_count": len(added),
+            "row_count": len(updated_rows),
+            "dataset": ds,
+        }
+    finally:
+        conn.close()
