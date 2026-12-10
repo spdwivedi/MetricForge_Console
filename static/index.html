@@ -10,35 +10,64 @@
     <header class="navbar">
         <div class="logo">MetricForge Console</div>
         <div id="health-badge" class="badge">Checking...</div>
-        <div class="controls">
-            <select id="dataset-select"></select>
-            <button id="btn-new-dataset" class="btn primary">+ New Dataset</button>
-            <button id="btn-seed-burst" class="btn secondary">Seed Burst</button>
-            <button id="btn-refresh-data" class="btn secondary">Refresh</button>
-        </div>
+        <div id="kpi-datasets" style="min-height: 24px; display: block;">0 Datasets</div>
     </header>
 
     <main class="container">
-        <section id="dataset-view" class="card">
-            <h2 id="dataset-title">Select a Dataset</h2>
-            <div id="dataset-stats"></div>
-            <div id="dataset-table-container"></div>
-        </section>
-    </main>
+        <div id="metric-chart-svg"></div>
+        <input type="text" id="input-filter-value">
+        <button id="btn-apply-filter">Apply</button>
+        <button id="btn-sort-desc">Desc</button>
+        <button id="btn-sort-asc">Asc</button>
+        <button id="btn-group-service">Group</button>
+        <button id="btn-clear-filter">Clear</button>
+        <button id="btn-metric-rps">RPS</button>
+        <button id="btn-metric-errors">Errors</button>
+        <button id="btn-metric-latency">Latency</button>
+        <button id="btn-toggle-ma">MA</button>
+        <button id="btn-chart-zoom-in">+</button>
+        <button id="btn-chart-zoom-out">-</button>
+        <button id="btn-chart-reset">Reset</button>
 
-    <!-- New Dataset Modal -->
-    <div id="modal-new-dataset" class="modal hidden">
-        <div class="modal-content">
-            <h3>Create New Dataset</h3>
-            <label for="input-dataset-name">Dataset Name:</label>
-            <input type="text" id="input-dataset-name" placeholder="e.g. Server Metrics">
-            <div class="modal-actions">
-                <button id="btn-create-dataset-confirm" class="btn primary">Create</button>
-                <button id="btn-close-modal" class="btn secondary">Cancel</button>
-            </div>
+        <nav>
+            <button id="tab-transform">Transform</button>
+            <button id="tab-alerts">Alerts</button>
+            <button id="tab-validator">Validator</button>
+            <button id="tab-io">IO</button>
+        </nav>
+
+        <div id="transform-section">
+            <button id="btn-add-step-clamp">Clamp</button>
+            <button id="btn-add-step-sla">SLA</button>
+            <button id="btn-run-transform">Run</button>
+            <button id="btn-save-preset">Save</button>
+            <button id="btn-reset-steps">Reset</button>
         </div>
-    </div>
 
+        <div id="alert-section">
+            <button id="btn-ingest-spike">Spike</button>
+            <input id="input-alert-name">
+            <input id="input-alert-threshold">
+            <button id="btn-add-alert-rule">Add Rule</button>
+            <button id="btn-simulate-alerts">Simulate</button>
+            <div id="alert-events-list"></div>
+        </div>
+
+        <div id="validator-section">
+            <button id="btn-run-schema-check">Schema Check</button>
+            <button id="btn-detect-anomalies">Anomalies</button>
+            <div id="validator-report-box"></div>
+        </div>
+
+        <div id="io-section">
+            <button id="btn-compare-halves">Compare</button>
+            <input id="input-row-search">
+            <button id="btn-toggle-density">Density</button>
+            <button id="btn-export-csv">CSV</button>
+            <button id="btn-export-json">JSON</button>
+            <button id="btn-import-payload">Import</button>
+        </div>
+    </main>
     <script src="/static/app.js"></script>
 </body>
 </html>

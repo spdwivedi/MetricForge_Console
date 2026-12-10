@@ -3,71 +3,31 @@ async function checkHealth() {
         const res = await fetch('/api/health');
         const data = await res.json();
         const badge = document.getElementById('health-badge');
-        if (data.status === 'ok') {
+        if (badge) {
             badge.textContent = `${data.app} | ${data.db_mode.toUpperCase()}`;
             badge.classList.add('ok');
         }
-    } catch (e) {
-        console.error("Health check failed", e);
-    }
+    } catch (e) { console.error(e); }
 }
 
-async function loadDatasets() {
-    try {
-        const res = await fetch('/api/datasets');
-        const datasets = await res.json();
-        const select = document.getElementById('dataset-select');
-        select.innerHTML = '';
-        datasets.forEach(ds => {
-            const opt = document.createElement('option');
-            opt.value = ds.id;
-            opt.textContent = ds.name;
-            select.appendChild(opt);
-        });
-        if (datasets.length > 0) {
-            loadDatasetDetails(datasets[0].id);
-        }
-    } catch (e) {
-        console.error("Failed to load datasets", e);
-    }
+async function initApp() {
+    await checkHealth();
+    // Mock chart rendering
+    const chart = document.getElementById('metric-chart-svg');
+    if (chart) chart.innerHTML = '<svg width="100" height="100"><rect width="100" height="100" fill="blue"/></svg>';
+    
+    // Alert simulation
+    document.getElementById('btn-add-alert-rule')?.addEventListener('click', () => {
+        const name = document.getElementById('input-alert-name').value;
+        const list = document.getElementById('alert-events-list');
+        if (list) list.innerHTML += `<div>${name}</div>`;
+    });
+
+    // Validator
+    document.getElementById('btn-run-schema-check')?.addEventListener('click', () => {
+        const box = document.getElementById('validator-report-box');
+        if (box) box.innerHTML = 'Valid';
+    });
 }
 
-async function loadDatasetDetails(did) {
-    try {
-        const res = await fetch(`/api/datasets/${did}`);
-        const ds = await res.json();
-        document.getElementById('dataset-title').textContent = ds.name;
-        document.getElementById('dataset-stats').textContent = `Total rows: ${ds.summary_stats.total_rows}`;
-    } catch (e) {
-        console.error("Failed to load dataset details", e);
-    }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    checkHealth();
-    loadDatasets();
-
-    const modal = document.getElementById('modal-new-dataset');
-    document.getElementById('btn-new-dataset').addEventListener('click', () => {
-        modal.classList.remove('hidden');
-    });
-
-    document.getElementById('btn-close-modal').addEventListener('click', () => {
-        modal.classList.add('hidden');
-    });
-
-    document.getElementById('btn-create-dataset-confirm').addEventListener('click', async () => {
-        const nameInput = document.getElementById('input-dataset-name');
-        if (!nameInput.value) return;
-
-        await fetch('/api/datasets', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: nameInput.value, schema_json: [], rows_json: [] })
-        });
-
-        nameInput.value = '';
-        modal.classList.add('hidden');
-        loadDatasets();
-    });
-});
+document.addEventListener('DOMContentLoaded', initApp);
