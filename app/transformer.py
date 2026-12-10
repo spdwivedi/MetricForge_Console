@@ -6,11 +6,35 @@ from app.db import get_conn, init_db
 transformer_router = APIRouter()
 presets: Dict[str, List[Dict[str, Any]]] = {}
 
+def _safe_compare(op: str, a: Any, b: Any) -> bool:
+    if op == 'contains':
+        if a is None or b is None:
+            return False
+        return str(b) in str(a)
+    if op not in ('gt', 'gte', 'lt', 'lte', 'eq'):
+        return True
+    if a is None or b is None:
+        return (a is None and b is None) if op == 'eq' else False
+    try:
+        va, vb = float(a), float(b)
+    except (ValueError, TypeError):
+        va, vb = str(a), str(b)
+    if op == 'gt':
+        return va > vb
+    if op == 'gte':
+        return va >= vb
+    if op == 'lt':
+        return va < vb
+    if op == 'lte':
+        return va <= vb
+    if op == 'eq':
+        return va == vb
+    return True
+
 def query_rows(rows, filter_field=None, filter_op=None, filter_value=None, sort_by=None, sort_dir='asc', limit=None, group_by=None):
     filtered = rows
-    if filter_field and filter_op:
-        ops = {'gt': lambda a, b: a > b, 'gte': lambda a, b: a >= b, 'lt': lambda a, b: a < b, 'lte': lambda a, b: a <= b, 'eq': lambda a, b: a == b, 'contains': lambda a, b: str(b) in str(a)}
-        filtered = [r for r in rows if ops.get(filter_op, lambda a, b: True)(r.get(filter_field), filter_value)]
+    if filter_field and filter_op and filter_value is not None:
+        filtered = [r for r in rows if _safe_compare(filter_op, r.get(filter_field), filter_value)]
     if sort_by:
         filtered.sort(key=lambda x: x.get(sort_by, 0), reverse=(sort_dir == 'desc'))
     if limit:
